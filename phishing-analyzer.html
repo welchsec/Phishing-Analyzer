@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WelchSec Phishing URL Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@500;600;700&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#080b0f;--bg2:#0d1117;--panel:#0d1117;--border:#1e2d3d;--accent:#00ff88;--warn:#ffbe0b;--danger:#ff4757;--info:#00b4d8;--purple:#b39ddb;--muted:#3d5166;--text:#c9d1d9;--heading:#f0f6fc;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;font-size:14px;min-height:100vh;}
+body::after{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 3px,rgba(0,255,136,.007) 3px,rgba(0,255,136,.007) 4px);pointer-events:none;z-index:999;}
+.topbar{background:var(--bg2);border-bottom:1px solid var(--border);padding:.6rem 1.5rem;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;}
+.brand{font-family:'Rajdhani',sans-serif;font-size:1.1rem;font-weight:700;color:var(--heading);}
+.brand span{color:var(--accent);}
+.topbar-right{display:flex;align-items:center;gap:1rem;font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--muted);}
+.topbar-right a{color:var(--muted);text-decoration:none;}.topbar-right a:hover{color:var(--accent);}
+.status-led{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+.status-led.scanning{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:blink 1s infinite;}
+.status-led.done{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+.status-led.error{background:var(--danger);box-shadow:0 0 8px var(--danger);}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+/* Main layout */
+.container{max-width:1000px;margin:0 auto;padding:2rem 1.5rem;}
+/* URL input hero */
+.hero{text-align:center;padding:2rem 0 1.5rem;}
+.hero-title{font-family:'Rajdhani',sans-serif;font-size:1.8rem;font-weight:700;color:var(--heading);letter-spacing:.05em;margin-bottom:.4rem;}
+.hero-title span{color:var(--accent);}
+.hero-sub{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--muted);letter-spacing:.1em;}
+.url-bar{display:flex;gap:.75rem;margin:1.5rem 0;max-width:700px;margin-left:auto;margin-right:auto;}
+.url-input{flex:1;background:var(--bg2);border:2px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:.82rem;padding:.75rem 1rem;outline:none;transition:border-color .2s;}
+.url-input:focus{border-color:var(--accent);}
+.url-input::placeholder{color:var(--muted);}
+.analyze-btn{background:transparent;border:2px solid var(--accent);color:var(--accent);font-family:'Rajdhani',sans-serif;font-weight:700;font-size:.95rem;letter-spacing:.1em;padding:.75rem 1.5rem;cursor:pointer;text-transform:uppercase;transition:all .2s;white-space:nowrap;}
+.analyze-btn:hover:not(:disabled){background:var(--accent);color:var(--bg);box-shadow:0 0 20px rgba(0,255,136,.3);}
+.analyze-btn:disabled{opacity:.4;cursor:not-allowed;}
+.disclaimer{background:rgba(255,71,87,.06);border:1px solid rgba(255,71,87,.25);padding:.65rem 1rem;font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--warn);line-height:1.6;text-align:center;max-width:700px;margin:0 auto 1.5rem;}
+/* Risk meter */
+.risk-panel{background:var(--bg2);border:1px solid var(--border);padding:1.5rem;margin-bottom:1.25rem;display:grid;grid-template-columns:180px 1fr;gap:1.5rem;align-items:center;}
+.risk-circle{width:140px;height:140px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:4px solid var(--border);margin:0 auto;transition:all .5s;}
+.risk-circle.low{border-color:var(--accent);background:rgba(0,255,136,.05);}
+.risk-circle.medium{border-color:var(--warn);background:rgba(255,190,11,.05);}
+.risk-circle.high{border-color:var(--danger);background:rgba(255,71,87,.05);}
+.risk-circle.critical{border-color:var(--danger);background:rgba(255,71,87,.1);box-shadow:0 0 30px rgba(255,71,87,.3);}
+.risk-score{font-family:'Rajdhani',sans-serif;font-size:3rem;font-weight:700;line-height:1;}
+.risk-label{font-family:'Share Tech Mono',monospace;font-size:.6rem;letter-spacing:.15em;margin-top:.2rem;}
+.risk-details{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;}
+.risk-detail-item{background:var(--bg);border:1px solid var(--border);padding:.6rem .75rem;}
+.rdi-label{font-family:'Share Tech Mono',monospace;font-size:.55rem;color:var(--muted);letter-spacing:.1em;margin-bottom:.2rem;}
+.rdi-value{font-family:'Share Tech Mono',monospace;font-size:.75rem;color:var(--text);word-break:break-all;}
+/* Sections */
+.section{background:var(--bg2);border:1px solid var(--border);margin-bottom:1rem;overflow:hidden;}
+.section-header{padding:.75rem 1rem;display:flex;justify-content:space-between;align-items:center;cursor:pointer;transition:background .15s;border-bottom:1px solid transparent;}
+.section-header:hover{background:rgba(255,255,255,.02);}
+.section-header.open{border-bottom-color:var(--border);}
+.section-title{font-family:'Rajdhani',sans-serif;font-weight:700;font-size:.9rem;color:var(--heading);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;gap:.6rem;}
+.section-badge{font-family:'Share Tech Mono',monospace;font-size:.58rem;padding:.15rem .4rem;border:1px solid;letter-spacing:.08em;}
+.section-badge.safe{color:var(--accent);border-color:rgba(0,255,136,.3);}
+.section-badge.warn{color:var(--warn);border-color:rgba(255,190,11,.3);}
+.section-badge.danger{color:var(--danger);border-color:rgba(255,71,87,.3);}
+.section-badge.info{color:var(--muted);border-color:var(--border);}
+.section-toggle{font-family:'Share Tech Mono',monospace;font-size:.65rem;color:var(--muted);}
+.section-body{padding:1rem;display:none;}
+.section-body.open{display:block;}
+/* Finding rows */
+.finding{display:grid;grid-template-columns:auto 1fr auto;gap:.75rem;align-items:start;padding:.6rem .5rem;border-bottom:1px solid rgba(30,45,61,.5);}
+.finding:last-child{border-bottom:none;}
+.finding-icon{font-size:1rem;margin-top:.1rem;}
+.finding-text{font-size:.82rem;line-height:1.5;}
+.finding-title{font-weight:600;color:var(--heading);margin-bottom:.15rem;}
+.finding-detail{color:var(--muted);font-size:.75rem;line-height:1.5;font-family:'Share Tech Mono',monospace;}
+.sev-badge{font-family:'Share Tech Mono',monospace;font-size:.55rem;padding:.1rem .35rem;border:1px solid;white-space:nowrap;}
+.sev-badge.critical{color:var(--danger);border-color:rgba(255,71,87,.4);background:rgba(255,71,87,.08);}
+.sev-badge.high{color:var(--warn);border-color:rgba(255,190,11,.4);background:rgba(255,190,11,.08);}
+.sev-badge.medium{color:var(--info);border-color:rgba(0,180,216,.4);background:rgba(0,180,216,.08);}
+.sev-badge.low{color:var(--accent);border-color:rgba(0,255,136,.3);background:rgba(0,255,136,.05);}
+.sev-badge.safe{color:var(--accent);border-color:rgba(0,255,136,.3);}
+.sev-badge.info{color:var(--muted);border-color:var(--border);}
+/* Redirect chain */
+.redirect-chain{display:flex;flex-direction:column;gap:.3rem;}
+.redirect-step{display:flex;align-items:center;gap:.5rem;font-family:'Share Tech Mono',monospace;font-size:.68rem;}
+.redirect-arrow{color:var(--muted);}
+.redirect-url{color:var(--text);word-break:break-all;}
+.redirect-status{padding:.1rem .3rem;font-size:.58rem;border:1px solid;}
+/* Data table */
+.data-table{width:100%;border-collapse:collapse;font-family:'Share Tech Mono',monospace;font-size:.7rem;}
+.data-table td{padding:.45rem .6rem;border-bottom:1px solid var(--border);vertical-align:top;}
+.data-table tr:last-child td{border-bottom:none;}
+.data-table td:first-child{color:var(--muted);white-space:nowrap;width:160px;}
+.data-table td:last-child{color:var(--text);word-break:break-all;}
+/* Indicators grid */
+.indicators-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.5rem;}
+.indicator{background:var(--bg);border:1px solid var(--border);border-left:3px solid var(--border);padding:.6rem .75rem;}
+.indicator.pass{border-left-color:var(--accent);}
+.indicator.fail{border-left-color:var(--danger);}
+.indicator.warn{border-left-color:var(--warn);}
+.ind-label{font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.08em;margin-bottom:.2rem;}
+.ind-value{font-size:.78rem;color:var(--text);font-weight:500;}
+/* Placeholder */
+.placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3rem 1rem;gap:.75rem;}
+.ph-icon{font-size:3rem;opacity:.12;}
+.ph-text{font-family:'Share Tech Mono',monospace;font-size:.7rem;color:var(--muted);letter-spacing:.1em;text-align:center;line-height:1.8;}
+/* Log */
+.log-stream{background:var(--bg);border:1px solid var(--border);padding:.75rem;font-family:'Share Tech Mono',monospace;font-size:.62rem;color:var(--muted);max-height:200px;overflow-y:auto;line-height:1.7;margin-top:1rem;}
+.log-line{display:block;}.log-line.ok{color:var(--accent);}.log-line.warn{color:var(--warn);}.log-line.err{color:var(--danger);}.log-line.info{color:var(--info);}
+::-webkit-scrollbar{width:4px;}::-webkit-scrollbar-track{background:var(--bg);}::-webkit-scrollbar-thumb{background:var(--border);}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand">Welch<span>Sec</span> // Phishing Analyzer</div>
+  <div class="topbar-right">
+    <div class="status-led" id="statusLed"></div>
+    <span id="statusText">IDLE</span>
+    <span style="color:var(--border)">|</span>
+    <a href="https://welchsec.github.io/Recon-Tool/" target="_blank">RECON ↗</a>
+    <a href="https://welchsec.github.io/Intrusion-Report/" target="_blank">INTRUSION ↗</a>
+  </div>
+</div>
+
+<div class="container">
+  <div class="hero">
+    <div class="hero-title">Phishing URL <span>Analyzer</span></div>
+    <div class="hero-sub">ANALYZE SUSPICIOUS URLS FOR PHISHING INDICATORS, REDIRECT CHAINS, DOMAIN AGE AND RISK FACTORS</div>
+  </div>
+
+  <div class="disclaimer">⚠ For defensive security research only. Analyze URLs you have received or are investigating — do not use to test live phishing infrastructure without authorization.</div>
+
+  <div style="max-width:700px;margin:0 auto 1rem;">
+    <div style="font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.1em;margin-bottom:.3rem;">CLOUDFLARE WORKER URL</div>
+    <input type="text" id="workerUrl" placeholder="https://your-worker.workers.dev" style="width:100%;background:var(--bg2);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:.75rem;padding:.5rem .75rem;outline:none;margin-bottom:.75rem;" onfocus="this.style.borderColor='var(--accent)'" onblur="this.style.borderColor='var(--border)'">
+  </div>
+
+  <div class="url-bar">
+    <input type="text" class="url-input" id="urlInput" placeholder="Paste suspicious URL here — e.g. https://example-suspicious.com/login" onkeydown="if(event.key==='Enter')analyze()">
+    <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">▶ ANALYZE</button>
+  </div>
+
+  <!-- Quick examples -->
+  <div style="text-align:center;margin-bottom:2rem;">
+    <span style="font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--muted);letter-spacing:.08em;">RECENT EXAMPLES: </span>
+    <button onclick="setExample('https://paypa1.com/secure/login')" style="font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--info);background:transparent;border:none;cursor:pointer;margin:0 .4rem;">paypa1.com</button>
+    <button onclick="setExample('http://amazon-security-alert.xyz/verify')" style="font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--info);background:transparent;border:none;cursor:pointer;margin:0 .4rem;">amazon-security-alert.xyz</button>
+    <button onclick="setExample('https://bit.ly/3fakeurl')" style="font-family:'Share Tech Mono',monospace;font-size:.58rem;color:var(--info);background:transparent;border:none;cursor:pointer;margin:0 .4rem;">bit.ly shortlink</button>
+  </div>
+
+  <div id="output">
+    <div class="placeholder">
+      <div class="ph-icon">🎣</div>
+      <div class="ph-text">PASTE A SUSPICIOUS URL ABOVE AND CLICK ANALYZE<br>CHECKS DOMAIN AGE, SSL, REDIRECTS, TYPOSQUATTING<br>BRAND IMPERSONATION AND 20+ PHISHING INDICATORS</div>
+    </div>
+  </div>
+</div>
+
+<script>
+function setExample(url) { document.getElementById('urlInput').value = url; }
+
+function log(msg, type='') {
+  const el = document.getElementById('analysisLog');
+  if (!el) return;
+  const span = document.createElement('span');
+  span.className = 'log-line ' + type;
+  span.textContent = '[' + new Date().toTimeString().slice(0,8) + '] ' + msg;
+  el.appendChild(document.createElement('br'));
+  el.appendChild(span);
+  el.scrollTop = el.scrollHeight;
+}
+
+function setStatus(text, state='') {
+  document.getElementById('statusText').textContent = text;
+  document.getElementById('statusLed').className = 'status-led ' + state;
+}
+
+async function wFetch(workerUrl, body) {
+  const r = await fetch(workerUrl, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  if (!r.ok) { const e = await r.json().catch(()=>({error:r.statusText})); throw new Error(e.error||'Worker error '+r.status); }
+  const d = await r.json();
+  if (d.error) throw new Error(d.error);
+  return d;
+}
+
+// ── Phishing indicator checks (client-side) ───────────────────────────────────
+const KNOWN_BRANDS = ['paypal','amazon','google','microsoft','apple','netflix','facebook','instagram','twitter','linkedin','dropbox','adobe','spotify','bankofamerica','wellsfargo','chase','citibank','hsbc','barclays','ebay','walmart','target','fedex','ups','dhl','usps','irs','gov'];
+const URL_SHORTENERS = ['bit.ly','tinyurl.com','t.co','goo.gl','ow.ly','buff.ly','rebrand.ly','cutt.ly','short.io','is.gd','tiny.cc','lnkd.in','amzn.to','youtu.be'];
+const SUSPICIOUS_TLDS = ['.xyz','.top','.club','.online','.site','.shop','.live','.stream','.gq','.ml','.ga','.cf','.tk','.pw','.cc','.su','.ru'];
+const SUSPICIOUS_KEYWORDS = ['secure','security','verify','verification','update','urgent','alert','account','login','signin','banking','payment','confirm','suspend','suspended','unlock','validate','warning','expired','limited'];
+
+function analyzeURL(urlStr) {
+  const findings = [];
+  let riskScore = 0;
+
+  let parsed;
+  try { parsed = new URL(urlStr); } catch(e) { return { findings: [{ title:'Invalid URL', detail:'Could not parse URL — may be malformed or missing protocol', sev:'high', icon:'⚠' }], riskScore: 50, parsed: null }; }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const fullUrl = urlStr.toLowerCase();
+  const path = parsed.pathname.toLowerCase();
+
+  // HTTP (not HTTPS)
+  if (parsed.protocol === 'http:') {
+    findings.push({ title:'No HTTPS', detail:'URL uses unencrypted HTTP — legitimate sites use HTTPS for sensitive pages', sev:'high', icon:'🔓', category:'ssl' });
+    riskScore += 20;
+  }
+
+  // URL shortener
+  if (URL_SHORTENERS.some(s => hostname === s || hostname.endsWith('.'+s))) {
+    findings.push({ title:'URL Shortener Detected', detail:'URL uses a shortener service ('+hostname+') — destination is hidden', sev:'high', icon:'🔗', category:'shortener' });
+    riskScore += 25;
+  }
+
+  // Suspicious TLD
+  const tldMatch = SUSPICIOUS_TLDS.find(t => hostname.endsWith(t));
+  if (tldMatch) {
+    findings.push({ title:'Suspicious TLD: '+tldMatch, detail:'Top-level domain "'+tldMatch+'" is commonly used in phishing campaigns', sev:'medium', icon:'🌐', category:'tld' });
+    riskScore += 15;
+  }
+
+  // Brand impersonation in domain
+  const brandMatch = KNOWN_BRANDS.find(b => hostname.includes(b) && !hostname.endsWith('.'+b.replace('www.','')));
+  if (brandMatch) {
+    findings.push({ title:'Brand Impersonation: '+brandMatch, detail:'Domain contains "'+brandMatch+'" but is not the official domain — classic phishing technique', sev:'critical', icon:'🎭', category:'brand' });
+    riskScore += 35;
+  }
+
+  // Typosquatting indicators (numbers replacing letters)
+  if (/[0o][0o]|[1i][1i]|[1i]l|rn|vv/.test(hostname) || /\d/.test(hostname.split('.')[0])) {
+    findings.push({ title:'Possible Typosquatting', detail:'Domain contains character substitutions (e.g. 0→o, 1→l, rn→m) common in typosquatting', sev:'high', icon:'🔤', category:'typo' });
+    riskScore += 20;
+  }
+
+  // Multiple subdomains
+  const subdomainCount = hostname.split('.').length - 2;
+  if (subdomainCount >= 3) {
+    findings.push({ title:'Excessive Subdomains ('+subdomainCount+')', detail:'Deep subdomain nesting ('+hostname+') is often used to make URLs look legitimate', sev:'medium', icon:'🔀', category:'subdomain' });
+    riskScore += 15;
+  }
+
+  // Suspicious keywords in path or domain
+  const kwFound = SUSPICIOUS_KEYWORDS.filter(k => fullUrl.includes(k));
+  if (kwFound.length >= 2) {
+    findings.push({ title:'Phishing Keywords Detected', detail:'URL contains suspicious keywords: '+kwFound.slice(0,5).join(', '), sev:'medium', icon:'🔑', category:'keywords' });
+    riskScore += 15;
+  }
+
+  // IP address instead of domain
+  if (/^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(hostname)) {
+    findings.push({ title:'IP Address Used Instead of Domain', detail:'Using a raw IP address ('+hostname+') instead of a domain name is a strong phishing indicator', sev:'critical', icon:'🖥', category:'ip' });
+    riskScore += 30;
+  }
+
+  // Long URL
+  if (urlStr.length > 100) {
+    findings.push({ title:'Unusually Long URL ('+urlStr.length+' chars)', detail:'Very long URLs are often used to obscure the actual destination or include tracking tokens', sev:'low', icon:'📏', category:'length' });
+    riskScore += 5;
+  }
+
+  // Encoded characters
+  if (urlStr.includes('%') && (urlStr.match(/%[0-9a-f]{2}/gi)||[]).length > 3) {
+    findings.push({ title:'Heavy URL Encoding', detail:'Excessive percent-encoding can be used to bypass filters and hide malicious content', sev:'medium', icon:'🔢', category:'encoding' });
+    riskScore += 10;
+  }
+
+  // Login/credential harvest paths
+  if (path.match(/login|signin|password|credential|verify|account|update|confirm/)) {
+    findings.push({ title:'Credential Harvesting Path', detail:'URL path suggests a login or verification page: '+parsed.pathname, sev:'medium', icon:'🔐', category:'path' });
+    riskScore += 10;
+  }
+
+  // Homoglyph detection
+  if (/[àáâãäåæ]|[èéêë]|[ìíîï]|[òóôõö]|[ùúûü]/.test(hostname)) {
+    findings.push({ title:'Homoglyph Characters Detected', detail:'Domain contains lookalike Unicode characters designed to impersonate legitimate domains', sev:'critical', icon:'👁', category:'homoglyph' });
+    riskScore += 35;
+  }
+
+  // Data URI
+  if (urlStr.startsWith('data:')) {
+    findings.push({ title:'Data URI Detected', detail:'Data URIs can embed malicious HTML/JS content directly in a link', sev:'critical', icon:'💉', category:'datauri' });
+    riskScore += 40;
+  }
+
+  riskScore = Math.min(100, riskScore);
+  return { findings, riskScore, parsed, hostname };
+}
+
+async function analyze() {
+  let urlStr = document.getElementById('urlInput').value.trim();
+  const workerUrl = document.getElementById('workerUrl').value.trim();
+  if (!urlStr) { alert('Paste a URL to analyze'); return; }
+  if (!urlStr.startsWith('http')) urlStr = 'https://' + urlStr;
+  if (!workerUrl) { alert('Enter your Cloudflare Worker URL'); return; }
+
+  document.getElementById('analyzeBtn').disabled = true;
+  setStatus('ANALYZING...', 'scanning');
+
+  // Build output container with log
+  document.getElementById('output').innerHTML = '<div class="log-stream" id="analysisLog"><span class="log-line info">['+new Date().toTimeString().slice(0,8)+'] Starting analysis of: '+urlStr+'</span></div>';
+
+  // Phase 1 — Client-side analysis
+  log('Running client-side indicator checks...', 'info');
+  const { findings: clientFindings, riskScore: baseScore, parsed, hostname } = analyzeURL(urlStr);
+  log('Client checks: '+clientFindings.length+' indicators found', 'ok');
+
+  let allFindings = [...clientFindings];
+  let riskScore = baseScore;
+  let serverData = {};
+
+  // Phase 2 — Server-side checks via Worker
+  try {
+    log('Fetching headers and DNS data...', 'info');
+    const [headersData, dnsData, probeData] = await Promise.allSettled([
+      wFetch(workerUrl, { action: 'headers', url: urlStr }),
+      hostname ? wFetch(workerUrl, { action: 'dns_full', hostname }) : Promise.resolve(null),
+      wFetch(workerUrl, { action: 'probe', url: urlStr })
+    ]);
+
+    if (headersData.status === 'fulfilled') {
+      serverData.headers = headersData.value;
+      log('Headers retrieved — '+Object.keys(headersData.value.rawHeaders||{}).length+' headers', 'ok');
+      // Check for missing security headers
+      const h = headersData.value.headers || {};
+      if (!h['content-security-policy']) { allFindings.push({ title:'Missing Content-Security-Policy', detail:'No CSP header — page may be vulnerable to XSS if credentials are entered', sev:'medium', icon:'🛡', category:'headers' }); riskScore += 5; }
+      if (!h['strict-transport-security'] && urlStr.startsWith('https')) { allFindings.push({ title:'Missing HSTS Header', detail:'No HSTS — users could be downgraded to HTTP', sev:'low', icon:'🔒', category:'headers' }); }
+      // Check for phishing-related headers
+      if (h['x-frame-options'] === undefined) { allFindings.push({ title:'Missing X-Frame-Options', detail:'Page can be embedded in iframes — could be used in credential-harvesting overlays', sev:'low', icon:'🖼', category:'headers' }); }
+      const server = h['server'] || h['x-powered-by'] || '';
+      if (server) serverData.server = server;
+    }
+
+    if (dnsData.status === 'fulfilled' && dnsData.value) {
+      serverData.dns = dnsData.value.records || {};
+      const aRecords = serverData.dns.A || [];
+      if (aRecords.length) serverData.ip = aRecords[0].value;
+      log('DNS records retrieved', 'ok');
+      // Check for no MX records (disposable/fake domain)
+      if (!(serverData.dns.MX||[]).length) { allFindings.push({ title:'No MX Records (Disposable Domain)', detail:'Domain has no mail server records — may be a throwaway domain created specifically for phishing', sev:'medium', icon:'📧', category:'dns' }); riskScore += 10; }
+      // Very low TTL
+      const minTTL = Math.min(...(aRecords.map(r=>r.ttl||9999)));
+      if (minTTL < 300 && aRecords.length) { allFindings.push({ title:'Very Low DNS TTL ('+minTTL+'s)', detail:'Extremely low TTL suggests fast-flux DNS — common in phishing infrastructure to avoid takedowns', sev:'high', icon:'⏱', category:'dns' }); riskScore += 15; }
+    }
+
+    if (probeData.status === 'fulfilled') {
+      serverData.probe = probeData.value;
+      const status = probeData.value.status;
+      log('HTTP probe: status '+status, status === 200 ? 'ok' : 'warn');
+      if (status === 0) { allFindings.push({ title:'Host Unreachable', detail:'Could not connect to host — may be offline, or actively blocking scanners', sev:'medium', icon:'🔌', category:'probe' }); }
+      else if (status >= 500) { allFindings.push({ title:'Server Error ('+status+')', detail:'Server returned an error — may indicate a hastily deployed phishing kit', sev:'low', icon:'⚠', category:'probe' }); }
+    }
+
+  } catch(e) {
+    log('Server checks failed: '+e.message, 'warn');
+    allFindings.push({ title:'Server Check Failed', detail:'Could not reach server for additional analysis: '+e.message, sev:'info', icon:'ℹ', category:'probe' });
+  }
+
+  // Phase 3 — WHOIS age check via rdap
+  try {
+    log('Checking domain registration age...', 'info');
+    if (hostname && !hostname.match(/^\d+\.\d+\.\d+\.\d+$/)) {
+      const rdap = await wFetch(workerUrl, { action: 'whois', domain: hostname.replace(/^www\./,'') });
+      if (rdap.rdap) {
+        const events = rdap.rdap.events || [];
+        const reg = events.find(e => e.eventAction === 'registration');
+        if (reg) {
+          const regDate = new Date(reg.eventDate);
+          const ageDays = Math.floor((Date.now() - regDate.getTime()) / 86400000);
+          serverData.domainAge = ageDays;
+          serverData.regDate = regDate.toISOString().slice(0,10);
+          log('Domain age: '+ageDays+' days', ageDays < 30 ? 'warn' : 'ok');
+          if (ageDays < 7) { allFindings.push({ title:'Domain Registered '+ageDays+' Days Ago', detail:'Extremely new domain — registered on '+serverData.regDate+'. Very strong phishing indicator.', sev:'critical', icon:'📅', category:'age' }); riskScore = Math.min(100, riskScore + 30); }
+          else if (ageDays < 30) { allFindings.push({ title:'Domain Registered '+ageDays+' Days Ago', detail:'Domain is less than 30 days old (registered '+serverData.regDate+'). High phishing risk.', sev:'high', icon:'📅', category:'age' }); riskScore = Math.min(100, riskScore + 20); }
+          else if (ageDays < 180) { allFindings.push({ title:'Domain Less Than 6 Months Old', detail:'Domain registered '+serverData.regDate+' ('+ageDays+' days ago). Relatively new domain.', sev:'medium', icon:'📅', category:'age' }); riskScore = Math.min(100, riskScore + 5); }
+          else { allFindings.push({ title:'Domain Age: '+Math.floor(ageDays/365)+'+ Years', detail:'Domain registered '+serverData.regDate+'. Older domains are less likely to be phishing infrastructure.', sev:'safe', icon:'✅', category:'age' }); riskScore = Math.max(0, riskScore - 10); }
+        }
+      }
+    }
+  } catch(e) { log('WHOIS check failed: '+e.message, 'warn'); }
+
+  riskScore = Math.min(100, Math.max(0, riskScore));
+  const riskLevel = riskScore >= 75 ? 'critical' : riskScore >= 50 ? 'high' : riskScore >= 25 ? 'medium' : 'low';
+  const riskColor = riskLevel==='critical'?'var(--danger)':riskLevel==='high'?'var(--warn)':riskLevel==='medium'?'var(--info)':'var(--accent)';
+  const riskEmoji = riskLevel==='critical'?'🚨':riskLevel==='high'?'⚠️':riskLevel==='medium'?'🟡':'✅';
+
+  log('Analysis complete. Risk score: '+riskScore+'/100 ('+riskLevel.toUpperCase()+')', riskLevel==='critical'||riskLevel==='high'?'err':'ok');
+
+  // Group findings by severity
+  const sevOrder = ['critical','high','medium','low','safe','info'];
+  allFindings.sort((a,b) => sevOrder.indexOf(a.sev) - sevOrder.indexOf(b.sev));
+
+  const critCount = allFindings.filter(f=>f.sev==='critical').length;
+  const highCount = allFindings.filter(f=>f.sev==='high').length;
+  const warnCount = allFindings.filter(f=>['medium','low'].includes(f.sev)).length;
+  const safeCount = allFindings.filter(f=>f.sev==='safe').length;
+
+  // Render
+  const findingsHTML = allFindings.map(f => `
+    <div class="finding">
+      <div class="finding-icon">${f.icon}</div>
+      <div class="finding-text">
+        <div class="finding-title">${f.title}</div>
+        <div class="finding-detail">${f.detail}</div>
+      </div>
+      <span class="sev-badge ${f.sev}">${f.sev.toUpperCase()}</span>
+    </div>`).join('');
+
+  const headersList = serverData.headers?.rawHeaders ? Object.entries(serverData.headers.rawHeaders).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('') : '<tr><td colspan="2" style="color:var(--muted)">No header data available</td></tr>';
+
+  const dnsHTML = serverData.dns ? Object.entries(serverData.dns).filter(([,v])=>v.length).map(([type,recs])=>recs.map(r=>`<tr><td>${type}</td><td>${r.value}</td></tr>`).join('')).join('') : '<tr><td colspan="2" style="color:var(--muted)">No DNS data</td></tr>';
+
+  document.getElementById('output').innerHTML = `
+    <!-- Risk panel -->
+    <div class="risk-panel">
+      <div>
+        <div class="risk-circle ${riskLevel}" style="border-color:${riskColor}">
+          <div class="risk-score" style="color:${riskColor}">${riskScore}</div>
+          <div class="risk-label" style="color:${riskColor}">${riskLevel.toUpperCase()} RISK</div>
+        </div>
+      </div>
+      <div class="risk-details">
+        <div class="risk-detail-item"><div class="rdi-label">URL</div><div class="rdi-value" style="font-size:.65rem">${urlStr.slice(0,60)}${urlStr.length>60?'...':''}</div></div>
+        <div class="risk-detail-item"><div class="rdi-label">DOMAIN</div><div class="rdi-value">${hostname||'—'}</div></div>
+        <div class="risk-detail-item"><div class="rdi-label">IP ADDRESS</div><div class="rdi-value">${serverData.ip||'—'}</div></div>
+        <div class="risk-detail-item"><div class="rdi-label">DOMAIN AGE</div><div class="rdi-value" style="color:${serverData.domainAge<30?'var(--danger)':serverData.domainAge<180?'var(--warn)':'var(--accent)'}">${serverData.domainAge!=null?serverData.domainAge+' days':'—'}</div></div>
+        <div class="risk-detail-item"><div class="rdi-label">HTTP STATUS</div><div class="rdi-value">${serverData.probe?.status||'—'}</div></div>
+        <div class="risk-detail-item"><div class="rdi-label">SERVER</div><div class="rdi-value">${serverData.server||'—'}</div></div>
+      </div>
+    </div>
+
+    <!-- Quick indicators -->
+    <div class="indicators-grid" style="margin-bottom:1rem">
+      <div class="indicator ${critCount>0?'fail':'pass'}"><div class="ind-label">CRITICAL</div><div class="ind-value" style="color:${critCount>0?'var(--danger)':'var(--accent)'}">${critCount} finding${critCount!==1?'s':''}</div></div>
+      <div class="indicator ${highCount>0?'warn':'pass'}"><div class="ind-label">HIGH RISK</div><div class="ind-value" style="color:${highCount>0?'var(--warn)':'var(--accent)'}">${highCount} finding${highCount!==1?'s':''}</div></div>
+      <div class="indicator ${warnCount>0?'warn':'pass'}"><div class="ind-label">MEDIUM / LOW</div><div class="ind-value" style="color:var(--text)">${warnCount} finding${warnCount!==1?'s':''}</div></div>
+      <div class="indicator pass"><div class="ind-label">SAFE INDICATORS</div><div class="ind-value" style="color:var(--accent)">${safeCount} found</div></div>
+    </div>
+
+    <!-- Findings (always open) -->
+    <div class="section">
+      <div class="section-header open" onclick="toggleSection(this)">
+        <div class="section-title">
+          ${riskEmoji} Phishing Indicators
+          <span class="section-badge ${critCount>0?'danger':highCount>0?'warn':'safe'}">${allFindings.length} FINDINGS</span>
+        </div>
+        <div class="section-toggle">▲ COLLAPSE</div>
+      </div>
+      <div class="section-body open">${findingsHTML||'<div style="font-family:\'Share Tech Mono\',monospace;font-size:.7rem;color:var(--accent);padding:.5rem">No suspicious indicators detected.</div>'}</div>
+    </div>
+
+    <!-- Domain info -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSection(this)">
+        <div class="section-title">🌐 Domain & DNS Information</div>
+        <div class="section-toggle">▼ EXPAND</div>
+      </div>
+      <div class="section-body">
+        <table class="data-table">
+          <tr><td>Domain</td><td>${hostname||'—'}</td></tr>
+          <tr><td>Protocol</td><td>${parsed?.protocol||'—'}</td></tr>
+          <tr><td>Path</td><td>${parsed?.pathname||'/'}</td></tr>
+          <tr><td>Query String</td><td>${parsed?.search||'none'}</td></tr>
+          <tr><td>IP Address</td><td>${serverData.ip||'—'}</td></tr>
+          <tr><td>Registered</td><td>${serverData.regDate||'—'}</td></tr>
+          <tr><td>Domain Age</td><td>${serverData.domainAge!=null?serverData.domainAge+' days':'—'}</td></tr>
+        </table>
+        ${serverData.dns?`<div style="margin-top:.75rem;font-family:'Share Tech Mono',monospace;font-size:.6rem;color:var(--muted);letter-spacing:.1em;margin-bottom:.3rem">DNS RECORDS</div><table class="data-table">${dnsHTML}</table>`:''}
+      </div>
+    </div>
+
+    <!-- HTTP headers -->
+    <div class="section">
+      <div class="section-header" onclick="toggleSection(this)">
+        <div class="section-title">📋 HTTP Response Headers</div>
+        <div class="section-toggle">▼ EXPAND</div>
+      </div>
+      <div class="section-body"><table class="data-table">${headersList}</table></div>
+    </div>
+
+    <!-- Recommendation -->
+    <div class="section">
+      <div class="section-header open" onclick="toggleSection(this)">
+        <div class="section-title">💡 Recommendation</div>
+        <div class="section-toggle">▲ COLLAPSE</div>
+      </div>
+      <div class="section-body open">
+        <div style="font-size:.85rem;line-height:1.7;color:var(--text)">
+          ${riskLevel==='critical'?'<strong style="color:var(--danger)">⛔ DO NOT VISIT THIS URL.</strong> Multiple critical phishing indicators detected. This URL shows strong signs of being a phishing site. Do not enter any credentials or personal information. Report to your security team immediately.'
+          :riskLevel==='high'?'<strong style="color:var(--warn)">⚠️ HIGH RISK — Exercise extreme caution.</strong> Several high-risk indicators were found. Avoid clicking or visiting this URL unless you can independently verify its legitimacy through official channels.'
+          :riskLevel==='medium'?'<strong style="color:var(--info)">🟡 SUSPICIOUS — Proceed with caution.</strong> Some phishing indicators were detected. Verify the URL through official channels before entering any sensitive information.'
+          :'<strong style="color:var(--accent)">✅ LOW RISK — Appears relatively safe.</strong> Few or no phishing indicators detected. However, always verify URLs before entering credentials. No automated check is 100% accurate.'}
+        </div>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="log-stream" id="analysisLog" style="margin-top:1rem"></div>
+  `;
+
+  // Re-populate log
+  const logEl = document.getElementById('analysisLog');
+  logEl.innerHTML = '<span class="log-line info">['+new Date().toTimeString().slice(0,8)+'] Analysis complete for: '+urlStr+'</span>';
+  log('Risk score: '+riskScore+'/100 ('+riskLevel.toUpperCase()+')', riskLevel==='critical'||riskLevel==='high'?'err':riskLevel==='medium'?'warn':'ok');
+  log('Total indicators: '+allFindings.length+' ('+critCount+' critical, '+highCount+' high)', 'info');
+
+  setStatus('COMPLETE — '+riskLevel.toUpperCase()+' RISK ('+riskScore+'/100)', riskLevel==='critical'||riskLevel==='high'?'error':'done');
+  document.getElementById('analyzeBtn').disabled = false;
+}
+
+function toggleSection(header) {
+  const body = header.nextElementSibling;
+  const toggle = header.querySelector('.section-toggle');
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open');
+  header.classList.toggle('open');
+  toggle.textContent = isOpen ? '▼ EXPAND' : '▲ COLLAPSE';
+}
+</script>
+</body>
+</html>
