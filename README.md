@@ -1,4 +1,5 @@
 🎣 WelchSec Phishing URL Analyzer
+
 A free, browser-based phishing URL analysis tool for security researchers, incident responders, and anyone who receives a suspicious link. Analyzes URLs for 20+ phishing indicators across two phases — instant client-side checks and deeper server-side analysis via a Cloudflare Worker proxy.
 Live Tool → welchsec.github.io/Phishing-Analyzer
 
@@ -10,6 +11,7 @@ Do not use this tool to interact with, test, or probe live phishing infrastructu
 
 
 🧰 What It Does
+
 Paste any suspicious URL and the tool performs a two-phase analysis:
 Phase 1 — Instant Client-Side Checks
 Runs immediately in the browser with no network requests:
@@ -19,6 +21,7 @@ Runs via your Cloudflare Worker for deeper checks:
 CheckWhat It DetectsSecurity HeadersMissing CSP, HSTS, X-Frame-Options on the target pageDNS RecordsNo MX records (disposable/throwaway domain indicator)Fast-Flux DNSExtremely low TTL values common in phishing infrastructureDomain AgeRegistration date via RDAP — new domains are a strong phishing indicatorHTTP StatusServer response, errors suggesting hastily deployed phishing kitsIP GeolocationCountry, city, ASN, and ISP of the hosting server
 
 📊 Risk Score
+
 Every analyzed URL receives:
 
 Risk Score 0–100 — calculated from the number and severity of indicators found
@@ -29,6 +32,7 @@ Expandable sections — quick view by default, with full DNS, WHOIS, and header 
 ScoreLevelMeaning0–24LOWFew or no phishing indicators25–49MEDIUMSome suspicious indicators — verify before visiting50–74HIGHMultiple high-risk indicators — avoid unless verified75–100CRITICALStrong phishing indicators — do not visit
 
 🚀 Setup Guide
+
 Step 1 — Deploy the Cloudflare Worker
 The tool requires a Cloudflare Worker to perform server-side checks (DNS, WHOIS, headers, geolocation). This is necessary because browsers cannot make cross-origin requests directly from a static GitHub Pages site.
 
@@ -56,6 +60,7 @@ Review the risk score, findings, and recommendation
 
 
 💡 Usage Tips
+
 When to Use This Tool
 
 You received a suspicious email with a link and want to check it before clicking
@@ -78,9 +83,11 @@ Report confirmed phishing URLs to Google Safe Browsing and PhishTank
 
 
 💰 Cost
+
 ComponentCostGitHub Pages hostingFreeCloudflare WorkerFree (100k requests/day)RDAP / WHOIS lookupFreeipapi.co geolocationFree tierDNS-over-HTTPSFree
 
 🔧 Troubleshooting
+
 Phase 2 checks show no data
 Your Cloudflare Worker URL is missing or incorrect. Make sure you have deployed the worker and pasted the full URL including https://.
 Domain age shows "—"
@@ -91,6 +98,7 @@ GitHub Pages shows the README instead of the tool
 The HTML file must be named exactly index.html. Rename it in GitHub if needed.
 
 🔗 Related Tools
+
 ToolDescriptionLinkRecon Suite9-module recon toolkit for bug bountywelchsec.github.io/Recon-ToolIntrusion ReportDFIR-style reports from live threat intelwelchsec.github.io/Intrusion-ReportTTP ReportAI-powered MITRE ATT&CK threat intelligencewelchsec.github.io/TTP-Threat-ReportOSINT DashboardDomain intelligence aggregatorwelchsec.github.io/OSINT-Dashboard
 All tools share the same Cloudflare Worker — one deployment handles everything.
 
